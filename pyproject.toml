@@ -1,0 +1,31 @@
+[project]
+name = "engram"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Pixeolle", email = "olbnfs12@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "einx>=0.4.3",
+    "jaxtyping>=0.3.11",
+    "torch>=2.15.0",
+]
+
+[project.scripts]
+engram = "engram:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+]
