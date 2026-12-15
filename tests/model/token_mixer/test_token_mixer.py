@@ -22,7 +22,7 @@ def grid(cls, **axes):
 
 @pytest.fixture(
     params=[
-        *grid(CausalMultiheadAttention, head_dim=[4, 8], dropout=[0.0]),
+        *grid(CausalMultiheadAttention, head_dim=[4, 8], dropout=[0.0], window=[None, 4]),
         *grid(GatedDeltaNet2, head_k_dim=[10, 15], head_v_dim=[12, 16], conv_size=[4, 6]),
     ],
 )

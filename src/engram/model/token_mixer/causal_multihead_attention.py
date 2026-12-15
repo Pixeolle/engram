@@ -23,11 +23,14 @@ class KVCache:
 
 
 class CausalMultiheadAttention(TokenMixer[KVCache]):
-    def __init__(self, model_dim: int, num_heads: int, head_dim: int, dropout: float = 0.0) -> None:
+    def __init__(
+        self, model_dim: int, num_heads: int, head_dim: int, dropout: float = 0.0, window: int | None = None
+    ) -> None:
         super().__init__()
 
         self.num_heads = num_heads
         self.head_dim = head_dim
+        self.window = window
         self.scale_factor = head_dim**-0.5
         self.qkv_projection = nn.Linear(in_features=model_dim, out_features=3 * num_heads * head_dim)
         self.out_projection = nn.Linear(num_heads * head_dim, model_dim)
@@ -49,15 +52,29 @@ class CausalMultiheadAttention(TokenMixer[KVCache]):
         k = torch.cat([state.k, k], dim=-2)
         v = torch.cat([state.v, v], dim=-2)
 
-        new_state = KVCache(k, v)
+        if self.window is not None:
+            idx_to_keep = -self.window + 1
+            new_state = KVCache(k[..., idx_to_keep:, :], v[..., idx_to_keep:, :])
+        else:
+            new_state = KVCache(k, v)
 
         score = (
             einx.dot("batch head seq1 [head_dim], batch head seq2 [head_dim] -> batch head seq1 seq2", q, k)
             * self.scale_factor
         )
+
+        lower_mask = torch.ones(size=(seq, cache_seq + seq), dtype=torch.bool, device=x.device).tril(cache_seq)
+        if self.window is not None:
+            upper_mask = torch.ones(size=(seq, cache_seq + seq), dtype=torch.bool, device=x.device).triu(
+                cache_seq - self.window + 1
+            )
+            boolean_mask = lower_mask & upper_mask
+        else:
+            boolean_mask = lower_mask
+
         mask = einx.where(
             "seq1 seq2, , -> seq1 seq2",
-            torch.ones(size=(seq, cache_seq + seq), dtype=torch.bool, device=x.device).tril(cache_seq),
+            boolean_mask,
             0.0,
             -torch.inf,
         )
