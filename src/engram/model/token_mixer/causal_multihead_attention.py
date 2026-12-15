@@ -23,7 +23,7 @@ class KVCache:
 
 
 class CausalMultiheadAttention(TokenMixer[KVCache]):
-    def __init__(self, model_dim: int, num_heads: int, head_dim: int, dropout: float = 0.0):
+    def __init__(self, model_dim: int, num_heads: int, head_dim: int, dropout: float = 0.0) -> None:
         super().__init__()
 
         self.num_heads = num_heads
