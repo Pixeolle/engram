@@ -12,6 +12,7 @@ dependencies = [
     "ipykernel>=7.4.0",
     "jaxtyping>=0.3.11",
     "jupyter>=1.1.1",
+    "pyrefly>=0.60.0",
     "torch>=2.14.1",
 ]
 
