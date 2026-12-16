@@ -15,14 +15,14 @@ class BlockSequence(Block[tuple[Any, ...]]):
         self.blocks = nn.ModuleList(blocks)
 
     def forward(
-        self, x: Float[Tensor, "batch seq model_dim"], states: tuple[Any, ...] | None = None
+        self, x: Float[Tensor, "batch seq model_dim"], state: tuple[Any, ...] | None = None
     ) -> StepResult[tuple[Any, ...]]:
-        states = states or (None,) * len(self.blocks)
+        state = state or (None,) * len(self.blocks)
         new_states: tuple[Any, ...] = ()
 
-        for block, state in zip(self.blocks, states, strict=True):
-            step_result = block(x, state)
-            new_states += step_result.state
+        for block, block_state in zip(self.blocks, state, strict=True):
+            step_result = block(x, block_state)
+            new_states += (step_result.state,)
             x = step_result.output
 
         return StepResult(output=x, state=new_states)
