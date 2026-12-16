@@ -1,15 +1,10 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
 
 import torch.nn as nn
 from jaxtyping import Float
 from torch import Tensor
 
-
-@dataclass(frozen=True, slots=True)
-class StepResult[StateT]:
-    output: Float[Tensor, "batch seq dimension"]
-    state: StateT
+from engram.model.step_result import StepResult
 
 
 class TokenMixer[StateT](ABC, nn.Module):
