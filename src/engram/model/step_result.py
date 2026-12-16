@@ -6,5 +6,5 @@ from torch import Tensor
 
 @dataclass(frozen=True, slots=True)
 class StepResult[StateT]:
-    output: Float[Tensor, "batch seq dimension"]
+    output: Float[Tensor, "batch seq dim"]
     state: StateT

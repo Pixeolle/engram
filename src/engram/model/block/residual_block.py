@@ -17,8 +17,8 @@ class ResidualBlock[StateT](Block[StateT]):
         self.mlp_norm = nn.RMSNorm(model_dim)
         self.mlp = mlp
 
-    def forward(self, x: Float[Tensor, "batch seq model_dim"], states: StateT | None = None) -> StepResult[StateT]:
-        mixed = self.token_mixer(self.token_mixer_norm(x), states)
+    def forward(self, x: Float[Tensor, "batch seq model_dim"], state: StateT | None = None) -> StepResult[StateT]:
+        mixed = self.token_mixer(self.token_mixer_norm(x), state)
         x = x + mixed.output
         x = x + self.mlp(self.mlp_norm(x))
         return StepResult(output=x, state=mixed.state)

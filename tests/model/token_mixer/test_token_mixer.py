@@ -60,6 +60,7 @@ def run_sequence_by_token[StateT](
         state = step_result.state
         outputs.append(step_result.output)
 
+    assert state is not None
     return torch.cat(outputs, dim=-2), state
 
 
