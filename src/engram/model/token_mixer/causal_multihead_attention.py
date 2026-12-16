@@ -6,7 +6,8 @@ import torch.nn as nn
 from jaxtyping import Float
 from torch import Tensor
 
-from engram.model.token_mixer.base import StepResult, TokenMixer
+from engram.model.step_result import StepResult
+from engram.model.token_mixer.base import TokenMixer
 
 
 @dataclass(frozen=True, slots=True)

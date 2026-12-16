@@ -7,7 +7,8 @@ import torch.nn.functional as F
 from jaxtyping import Float
 from torch import Tensor
 
-from engram.model.token_mixer.base import StepResult, TokenMixer
+from engram.model.step_result import StepResult
+from engram.model.token_mixer.base import TokenMixer
 from engram.model.token_mixer.gated_delta_rule_2 import gated_delta_rule_2_recurrent
 
 
@@ -51,7 +52,7 @@ class GatedDeltaNet2(TokenMixer[GDN2State]):
         self.decay_projection = nn.Linear(in_features=model_dim, out_features=num_heads * head_k_dim, bias=decay_bias)
         self.erase_projection = nn.Linear(in_features=model_dim, out_features=num_heads * head_k_dim, bias=bias)
         self.write_projection = nn.Linear(in_features=model_dim, out_features=num_heads * head_v_dim, bias=bias)
-        self.normalization = nn.RMSNorm(head_v_dim)
+        self.norm = nn.RMSNorm(head_v_dim)
         self.output_gate_projection = nn.Linear(in_features=model_dim, out_features=num_heads * head_v_dim, bias=bias)
         self.output_projection = nn.Linear(in_features=num_heads * head_v_dim, out_features=model_dim, bias=bias)
 
@@ -82,11 +83,11 @@ class GatedDeltaNet2(TokenMixer[GDN2State]):
         b = F.sigmoid(self._to_heads(self.erase_projection(x)))
         w = F.sigmoid(self._to_heads(self.write_projection(x)))
 
-        # TODO gérer entrer recurrent et chunk en fonction de la taille de la séquence
+        # TODO gérer entre recurrent et chunk en fonction de la taille de la séquence
         context, new_memory = gated_delta_rule_2_recurrent(q, k, v, alpha, b, w, state.memory)
         new_state = GDN2State(memory=new_memory, conv_buffer=new_conv_buffer)
 
-        normalized_context = self.normalization(context)
+        normalized_context = self.norm(context)
         output_gate = F.silu(self.output_gate_projection(x))
 
         output = self.output_projection(self._merge_heads(normalized_context) * output_gate)
