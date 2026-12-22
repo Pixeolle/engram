@@ -12,11 +12,9 @@ from rich.progress import Progress, TaskID
 HF_GAMES_DATASET = "Lichess/standard-chess-games"
 
 
-app = typer.Typer(no_args_is_help=True, help="Select options")
 err_output = Console(stderr=True)
 
 
-@app.command("select")
 def select(
     million_full_moves: Annotated[int, typer.Argument(min=0, help="Number of moves to download in million moves")],
     min_elo: Annotated[int, typer.Option(min=1, help="Minimum elo required to select a game")] = 2000,
@@ -151,6 +149,7 @@ def _select_file(filename: str, min_elo: int, min_full_moves: int) -> tuple[pl.D
             .str.replace_all(r"\{.*?\}", "")
             .str.replace_all(r"\d+\.{1,3}", "")
             .str.replace_all(r"\s{2,}", " ")
+            .str.replace_all(r"[?!]", "")
             .str.strip_chars(" ")
             .str.split(" ", inclusive=False)
             .alias("moves")
@@ -161,15 +160,21 @@ def _select_file(filename: str, min_elo: int, min_full_moves: int) -> tuple[pl.D
                 | (pl.col("moves").list.len() == 2 * pl.col("full_moves") + 1)
             ).alias("check_len")
         )
-        .select(pl.col(["moves", "full_moves", "check_len"]))
+        .with_columns(
+            pl.col("moves")
+            .list.eval(pl.element().str.contains(r"^[a-h1-8KQRBNOx\-=+#]+$"))
+            .list.all()
+            .alias("check_san")
+        )
+        .select(pl.col(["moves", "full_moves", "check_len", "check_san"]))
         .collect(engine="streaming")
     )
 
-    invalid = games.filter(~pl.col("check_len"))
+    invalid = games.filter(~pl.col("check_len") | ~pl.col("check_san"))
 
     Path(local_path).unlink()
 
-    games = games.filter(pl.col("check_len")).select(pl.col(["moves", "full_moves"]))
+    games = games.filter(pl.col("check_len") & pl.col("check_san")).select(pl.col(["moves", "full_moves"]))
     full_move_count = games.select(pl.col("full_moves")).sum().item()
 
     return games, full_move_count, invalid.height
