@@ -10,7 +10,7 @@ HF_EVALUATIONS_DATASET = "Lichess/chess-position-evaluations"
 
 
 def build_evaluations(
-    data_dir: Annotated[Path, typer.Option(file_okay=False, help="Repisitory to download datasets")] = Path("data"),
+    data_dir: Annotated[Path, typer.Option(file_okay=False, help="Directory to download datasets")] = Path("data"),
 ) -> None:
     evaluation_dir = _create_output_directory(data_dir)
     _create_evaluation_files(evaluation_dir)

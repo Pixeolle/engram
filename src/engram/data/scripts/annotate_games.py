@@ -22,9 +22,7 @@ err_output = Console(stderr=True)
 def annotate(
     min_elo: Annotated[int, typer.Option(min=1, help="Minimum elo required to select a game")] = 2000,
     min_full_moves: Annotated[int, typer.Option(min=1, help="Minimum number of moves to select a game")] = 30,
-    data_dir: Annotated[Path, typer.Option(file_okay=False, help="Repisitory to download datasets")] = Path(
-        "data"
-    ),
+    data_dir: Annotated[Path, typer.Option(file_okay=False, help="Directory to download datasets")] = Path("data"),
 ) -> None:
     output_dir = _create_output_directory(data_dir, min_elo, min_full_moves)
     filename_to_games = _load_games(_find_selected_games_path(data_dir, min_elo, min_full_moves))
@@ -80,9 +78,7 @@ def _find_evalations_path(data_dir: Path):
 def _load_games(dir: Path) -> dict[str, pl.LazyFrame]:
     filepaths = list(dir.glob("**/*.parquet"))
     filenames = [filepath.name for filepath in filepaths]
-    return {
-        filename: pl.scan_parquet(filepath) for filename, filepath in zip(filenames, filepaths, strict=True)
-    }
+    return {filename: pl.scan_parquet(filepath) for filename, filepath in zip(filenames, filepaths, strict=True)}
 
 
 def _load_evaluations(dir: Path) -> pl.LazyFrame:
@@ -99,13 +95,9 @@ def _annotate_file(games: pl.LazyFrame, evaluations: pl.LazyFrame, parts_dir: Pa
         if part_path.exists():
             continue
 
-        converted_file = _convert_games_to_uci_fen(
-            games.slice(block_idx * JOINT_BLOCK_SIZE, JOINT_BLOCK_SIZE)
-        )
+        converted_file = _convert_games_to_uci_fen(games.slice(block_idx * JOINT_BLOCK_SIZE, JOINT_BLOCK_SIZE))
         annotated_block = (
-            _annotate_games(converted_file, evaluations)
-            .select(["moves", "targets"])
-            .collect(engine="streaming")
+            _annotate_games(converted_file, evaluations).select(["moves", "targets"]).collect(engine="streaming")
         )
 
         part_tmp = part_path.with_name(f"{part_path.name}.tmp")
@@ -120,9 +112,7 @@ def _convert_games_to_uci_fen(games: pl.LazyFrame) -> pl.LazyFrame:
 
     with ProcessPoolExecutor(max_workers=10, mp_context=multiprocessing.get_context("spawn")) as pool:
         futures = [
-            pool.submit(
-                _convert_block_to_uci_fen, games.slice(block_idx * CONVERT_BLOCK_SIZE, CONVERT_BLOCK_SIZE)
-            )
+            pool.submit(_convert_block_to_uci_fen, games.slice(block_idx * CONVERT_BLOCK_SIZE, CONVERT_BLOCK_SIZE))
             for block_idx in range(math.ceil(n_rows / CONVERT_BLOCK_SIZE))
         ]
 
@@ -171,9 +161,7 @@ def _san_to_uci_fen(game_san: pl.Series) -> tuple[pl.Series, pl.Series]:
 
 
 def _annotate_games(uci_fen_games: pl.LazyFrame, evaluations: pl.LazyFrame) -> pl.LazyFrame:
-    indexed_moves = (
-        uci_fen_games.with_row_index("game_idx").explode(["moves_uci", "fen"]).with_row_index("move_idx")
-    )
+    indexed_moves = uci_fen_games.with_row_index("game_idx").explode(["moves_uci", "fen"]).with_row_index("move_idx")
 
     fen_to_evaluate = evaluations.join(indexed_moves.select("fen").unique(), on="fen", how="semi")
 

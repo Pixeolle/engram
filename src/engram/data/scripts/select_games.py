@@ -19,15 +19,15 @@ def select(
     million_full_moves: Annotated[int, typer.Argument(min=0, help="Number of moves to download in million moves")],
     min_elo: Annotated[int, typer.Option(min=1, help="Minimum elo required to select a game")] = 2000,
     min_full_moves: Annotated[int, typer.Option(min=1, help="Minimum number of moves to select a game")] = 30,
-    data_dir: Annotated[Path, typer.Option(file_okay=False, help="Repisitory to download datasets")] = Path("data"),
+    data_dir: Annotated[Path, typer.Option(file_okay=False, help="Directory to download datasets")] = Path("data"),
 ) -> None:
-    output_directory = _create_output_directory(data_dir, min_elo, min_full_moves)
-    _select_until_target(output_directory, million_full_moves * 10**6, min_elo, min_full_moves)
+    output_dir = _create_output_dir(data_dir, min_elo, min_full_moves)
+    _select_until_target(output_dir, million_full_moves * 10**6, min_elo, min_full_moves)
 
-    print(f"Dataset created in {output_directory.as_posix()}")
+    print(f"Dataset created in {output_dir.as_posix()}")
 
 
-def _create_output_directory(data_dir: Path, min_elo: int, min_full_moves: int) -> Path:
+def _create_output_dir(data_dir: Path, min_elo: int, min_full_moves: int) -> Path:
     folder_name = f"{min_elo}elo-{min_full_moves}m"
     folder_path = data_dir / "selected" / folder_name
     folder_path.mkdir(parents=True, exist_ok=True)
