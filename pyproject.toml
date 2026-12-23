@@ -15,10 +15,8 @@ dependencies = [
     "jupyter>=1.1.1",
     "numpy>=2.5.5",
     "polars>=2.2.0",
-    "pyrefly>=0.60.0",
     "python-chess>=1.999",
     "torch>=2.14.1",
-    "ty>=1.4.0",
     "typer>=0.29.4",
 ]
 
@@ -49,6 +47,7 @@ torch = [
 dev = [
     "beartype>=0.23.1",
     "pre-commit>=4.7.0",
+    "pyrefly>=1.5.3",
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]

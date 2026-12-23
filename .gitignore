@@ -226,3 +226,5 @@ __marimo__/
 .fileignore
 experiences.ipynb
 data/**/*.*
+backup/**/*.*
+*.parquet
