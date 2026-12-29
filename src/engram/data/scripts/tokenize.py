@@ -1,6 +1,5 @@
 import json
 from dataclasses import asdict
-from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -8,24 +7,18 @@ import numpy as np
 import polars as pl
 import typer
 
-from engram.chess.tokenizer.square_tokenizer import SquareTokenizer
-from engram.data.tokenized import METADATA_FILENAME, TokenizedMetadata
+from engram.chess.tokenizer.registry import AvailableTokenizer
+from engram.data.tokenized import (
+    LENGTHS_FILENAME,
+    METADATA_FILENAME,
+    MOVES_FILENAME,
+    TARGETS_FILENAME,
+    TOKEN_FILENAMES,
+    TOKENS_DTYPE,
+    TokenizedMetadata,
+    check_dataset_files,
+)
 from engram.data.tokenizer.base import Tokenizer
-
-TOKENS_DTYPE = np.dtype(np.uint8)
-TOKEN_FILES = ("moves", "targets")
-
-
-class AvailableTokenizer(StrEnum):
-    tokenizer_cls: type[Tokenizer]
-
-    def __new__(cls, tokenizer_cls: type[Tokenizer]) -> "AvailableTokenizer":
-        tokenizer_name = str.__new__(cls, tokenizer_cls.name())
-        tokenizer_name._value_ = tokenizer_cls.name()
-        tokenizer_name.tokenizer_cls = tokenizer_cls
-        return tokenizer_name
-
-    SQUARE = SquareTokenizer
 
 
 def tokenize(
@@ -44,7 +37,7 @@ def tokenize(
     missing_target_id = tokenizer.vocab_size
 
     lengths = _write_tokens(month_paths, tokenizer, missing_target_id, output_dir)
-    _write_npy_atomically(output_dir / "lengths.npy", lengths)
+    _write_npy_atomically(output_dir / LENGTHS_FILENAME, lengths)
 
     metadata = TokenizedMetadata(
         tokenizer_name=tokenizer.name(),
@@ -56,10 +49,10 @@ def tokenize(
         min_elo=min_elo,
         min_full_moves=min_full_moves,
     )
-    _check_file_sizes(output_dir, metadata)
+    check_dataset_files(output_dir, metadata, lengths)
     _write_json_atomically(output_dir / METADATA_FILENAME, asdict(metadata))
 
-    print(f"{metadata.num_games} games and {metadata.num_tokens} tokens wrote in {output_dir.as_posix()}")
+    print(f"{metadata.num_games} games and {metadata.num_tokens} tokens written in {output_dir.as_posix()}")
 
 
 def _create_output_dir(data_dir: Path, tokenizer_name: str, min_elo: int, min_full_moves: int) -> Path:
@@ -77,7 +70,7 @@ def _list_annotated_months(data_dir: Path, min_elo: int, min_full_moves: int) ->
     month_paths = sorted(folder_path.glob("*.parquet"))
 
     if not month_paths:
-        raise ValueError(f"Could not found annotated games in {folder_path.as_posix()}")
+        raise ValueError(f"Could not find annotated games in {folder_path.as_posix()}")
 
     return month_paths
 
@@ -85,10 +78,13 @@ def _list_annotated_months(data_dir: Path, min_elo: int, min_full_moves: int) ->
 def _write_tokens(
     month_paths: list[Path], tokenizer: Tokenizer, missing_target_id: int, output_dir: Path
 ) -> np.ndarray:
-    tmp_paths = {name: output_dir / f"{name}.bin.tmp" for name in TOKEN_FILES}
+    tmp_paths = {filename: output_dir / f"{filename}.tmp" for filename in TOKEN_FILENAMES}
     lengths_per_month: list[np.ndarray] = []
 
-    with tmp_paths["moves"].open("wb") as moves_file, tmp_paths["targets"].open("wb") as targets_file:
+    with (
+        tmp_paths[MOVES_FILENAME].open("wb") as moves_file,
+        tmp_paths[TARGETS_FILENAME].open("wb") as targets_file,
+    ):
         for month_path in month_paths:
             games = _tokenize_month(month_path, tokenizer, missing_target_id)
 
@@ -98,8 +94,8 @@ def _write_tokens(
 
             print(f"{month_path.name} : {games.height} games tokenized")
 
-    for name, tmp_path in tmp_paths.items():
-        tmp_path.replace(output_dir / f"{name}.bin")
+    for filename, tmp_path in tmp_paths.items():
+        tmp_path.replace(output_dir / filename)
 
     return np.concatenate(lengths_per_month)
 
@@ -139,14 +135,6 @@ def _check_alignment(games: pl.DataFrame) -> None:
 
 def _to_tokens_array(column: pl.Series) -> np.ndarray:
     return column.explode().to_numpy().astype(TOKENS_DTYPE, copy=False)
-
-
-def _check_file_sizes(output_dir: Path, metadata: TokenizedMetadata) -> None:
-    expected_bytes = metadata.num_tokens * TOKENS_DTYPE.itemsize
-    for name in TOKEN_FILES:
-        actual_bytes = (output_dir / f"{name}.bin").stat().st_size
-        if actual_bytes != expected_bytes:
-            raise ValueError(f"{name}.bin : {actual_bytes} bytes instead of {expected_bytes}")
 
 
 def _write_npy_atomically(path: Path, array: np.ndarray) -> None:

@@ -17,6 +17,7 @@ dependencies = [
     "polars>=2.2.0",
     "python-chess>=1.999",
     "torch>=2.14.1",
+    "torchdata>=0.11.0",
     "typer>=0.29.4",
 ]
 

@@ -21,6 +21,10 @@ class Tokenizer(ABC):
 
     @property
     @abstractmethod
+    def special_ids(self) -> frozenset[int]: ...
+
+    @property
+    @abstractmethod
     def start_id(self) -> int: ...
 
     @property

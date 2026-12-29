@@ -1,5 +1,3 @@
-from itertools import batched
-
 import chess
 import polars as pl
 
@@ -18,6 +16,8 @@ PROMOTION_TOKENS = [
 ]
 TEXTS = SquareSpecialToken.texts() + chess.SQUARE_NAMES + PROMOTION_TOKENS
 TOKEN_TO_ID: dict[str, int] = {token: idx for idx, token in enumerate(TEXTS)}
+SPECIAL_IDS: frozenset[int] = frozenset({TOKEN_TO_ID[special_token] for special_token in SquareSpecialToken})
+SPECIAL_TOKENS: frozenset[str] = frozenset(SquareSpecialToken.texts())
 
 
 class SquareTokenizer(Tokenizer):
@@ -30,6 +30,10 @@ class SquareTokenizer(Tokenizer):
         return len(TEXTS)
 
     @property
+    def special_ids(self) -> frozenset[int]:
+        return SPECIAL_IDS
+
+    @property
     def start_id(self) -> int:
         return TOKEN_TO_ID[SquareSpecialToken.START]
 
@@ -38,11 +42,32 @@ class SquareTokenizer(Tokenizer):
         return TOKEN_TO_ID[SquareSpecialToken.END]
 
     def encode(self, text: str) -> list[int]:
-        uci_moves = text.split()
-        return [TOKEN_TO_ID[token] for move in uci_moves for token in (move[:2], move[2:])]
+        words = text.split()
+        ids: list[int] = []
+
+        for word in words:
+            if word in SPECIAL_TOKENS:
+                ids.append(TOKEN_TO_ID[word])
+                continue
+
+            source, destination = word[:2], word[2:]
+            ids.extend([TOKEN_TO_ID[source], TOKEN_TO_ID[destination]])
+
+        return ids
 
     def decode(self, ids: list[int]) -> str:
-        return " ".join([f"{TEXTS[source]}{TEXTS[destination]}" for source, destination in batched(ids, 2)])
+        words: list[str] = []
+        is_source_uci_token = True
+
+        for token_id in ids:
+            if is_source_uci_token:
+                words.append(TEXTS[token_id])
+            else:
+                words[-1] += TEXTS[token_id]
+
+            is_source_uci_token = token_id in self.special_ids or not is_source_uci_token
+
+        return " ".join(words)
 
     def encode_expr(self, column: pl.Expr) -> pl.Expr:
         first_token = pl.element().str.slice(0, 2)
