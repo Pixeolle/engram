@@ -6,6 +6,7 @@ import torch.nn as nn
 from jaxtyping import Float
 from torch import Tensor
 
+from engram.model.positional_encoding.rotary_embedding import RoPE
 from engram.model.step_result import StepResult
 from engram.model.token_mixer.base import TokenMixer
 
@@ -14,18 +15,26 @@ from engram.model.token_mixer.base import TokenMixer
 class KVCache:
     k: Float[Tensor, "batch head seq head_dim"]
     v: Float[Tensor, "batch head seq head_dim"]
+    token_count: int
 
     @classmethod
     def empty(cls, batch: int, head: int, head_dim: int, device: torch.device) -> "KVCache":
         return cls(
             k=torch.empty(size=(batch, head, 0, head_dim), device=device),
             v=torch.empty(size=(batch, head, 0, head_dim), device=device),
+            token_count=0,
         )
 
 
 class CausalMultiheadAttention(TokenMixer[KVCache]):
     def __init__(
-        self, model_dim: int, num_heads: int, head_dim: int, dropout: float = 0.0, window: int | None = None
+        self,
+        model_dim: int,
+        num_heads: int,
+        head_dim: int,
+        dropout: float = 0.0,
+        rope_base: int = 10_000,
+        window: int | None = None,
     ) -> None:
         super().__init__()
 
@@ -36,6 +45,7 @@ class CausalMultiheadAttention(TokenMixer[KVCache]):
         self.qkv_projection = nn.Linear(in_features=model_dim, out_features=3 * num_heads * head_dim)
         self.out_projection = nn.Linear(num_heads * head_dim, model_dim)
         self.dropout = nn.Dropout(dropout)
+        self.rope = RoPE(rope_base, head_dim)
 
     def forward(self, x: Float[Tensor, "batch seq model_dim"], state: KVCache | None = None) -> StepResult[KVCache]:
         batch, seq, _ = x.shape
@@ -50,14 +60,16 @@ class CausalMultiheadAttention(TokenMixer[KVCache]):
             head=self.num_heads,
         )
 
+        q, k = self.rope(q, k, state.token_count)
+
         k = torch.cat([state.k, k], dim=-2)
         v = torch.cat([state.v, v], dim=-2)
 
         if self.window is not None:
             idx_to_keep = -self.window + 1
-            new_state = KVCache(k[..., idx_to_keep:, :], v[..., idx_to_keep:, :])
+            new_state = KVCache(k[..., idx_to_keep:, :], v[..., idx_to_keep:, :], state.token_count + seq)
         else:
-            new_state = KVCache(k, v)
+            new_state = KVCache(k, v, state.token_count + seq)
 
         score = (
             einx.dot("batch head seq1 [head_dim], batch head seq2 [head_dim] -> batch head seq1 seq2", q, k)
