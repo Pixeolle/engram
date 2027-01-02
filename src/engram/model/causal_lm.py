@@ -1,9 +1,13 @@
+from collections import namedtuple
+
 import torch.nn as nn
 from jaxtyping import Int
 from torch import Tensor
 
 from engram.model.block.base import Block
 from engram.model.step_result import StepResult
+
+ParameterGroups = namedtuple("ParameterGroups", ["default", "projection"])
 
 
 class CausalLM[StateT](nn.Module):
@@ -19,3 +23,10 @@ class CausalLM[StateT](nn.Module):
         step_result = self.block(embeddings, state)
         output = self.head(step_result.output)
         return StepResult(output=output, state=step_result.state)
+
+    @property
+    def size(self):
+        return sum(parameter.numel() for parameter in self.parameters())
+
+    @property
+    def parameter_groups(self) -> ParameterGroups: ...

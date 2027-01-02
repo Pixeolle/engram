@@ -9,6 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "einx>=0.4.3",
+    "fla-core>=0.6.2",
     "huggingface-hub>=2.8.0",
     "ipykernel>=7.4.0",
     "jaxtyping>=0.3.11",
@@ -18,6 +19,7 @@ dependencies = [
     "python-chess>=1.999",
     "torch>=2.14.1",
     "torchdata>=0.11.0",
+    "triton>=3.9.0",
     "typer>=0.29.4",
 ]
 

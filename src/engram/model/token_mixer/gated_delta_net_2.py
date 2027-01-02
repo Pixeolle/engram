@@ -9,7 +9,7 @@ from torch import Tensor
 
 from engram.model.step_result import StepResult
 from engram.model.token_mixer.base import TokenMixer
-from engram.model.token_mixer.gated_delta_rule_2 import gated_delta_rule_2_recurrent
+from engram.model.token_mixer.gated_delta_rule_2 import gated_delta_rule_2_chunk, gated_delta_rule_2_recurrent
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,7 +59,7 @@ class GatedDeltaNet2(TokenMixer[GDN2State]):
         self.a_log = nn.Parameter(torch.randn(size=(num_heads, head_k_dim)))
 
     def forward(self, x: Float[Tensor, "batch seq model_dim"], state: GDN2State | None = None) -> StepResult[GDN2State]:
-        batch = x.shape[0]
+        batch, seq, _ = x.shape
         state = state or GDN2State.empty(
             batch, self.num_heads, self.head_k_dim, self.head_v_dim, self.buffer_size, x.device
         )
@@ -79,24 +79,26 @@ class GatedDeltaNet2(TokenMixer[GDN2State]):
         q = F.normalize(q, p=2, dim=-1)
         k = F.normalize(k, p=2, dim=-1)
 
-        alpha = self._compute_alpha(self._to_heads(self.decay_projection(x)))
+        g = self._compute_g(self._to_heads(self.decay_projection(x)))
         b = F.sigmoid(self._to_heads(self.erase_projection(x)))
         w = F.sigmoid(self._to_heads(self.write_projection(x)))
 
-        # TODO gérer entre recurrent et chunk en fonction de la taille de la séquence
-        context, new_memory = gated_delta_rule_2_recurrent(q, k, v, alpha, b, w, state.memory)
+        if seq <= 1 or x.device == "cpu":
+            score, new_memory = gated_delta_rule_2_recurrent(q, k, v, g, b, w, state.memory)
+        else:
+            score, new_memory = gated_delta_rule_2_chunk(q, k, v, g, b, w, state.memory)
+
         new_state = GDN2State(memory=new_memory, conv_buffer=new_conv_buffer)
 
-        normalized_context = self.norm(context)
+        normalized_score = self.norm(score)
         output_gate = F.silu(self.output_gate_projection(x))
 
-        output = self.output_projection(self._merge_heads(normalized_context) * output_gate)
+        output = self.output_projection(self._merge_heads(normalized_score) * output_gate)
 
         return StepResult(output=output, state=new_state)
 
-    def _compute_alpha(self, decay: Float[Tensor, "batch head seq dim_k"]) -> Float[Tensor, "batch head seq dim_k"]:
-        g = einx.multiply("batch head seq dim_k, head dim_k", F.softplus(decay), -torch.exp(self.a_log))
-        return torch.exp(g)
+    def _compute_g(self, decay: Float[Tensor, "batch head seq dim_k"]) -> Float[Tensor, "batch head seq dim_k"]:
+        return einx.multiply("batch head seq dim_k, head dim_k", F.softplus(decay), -torch.exp(self.a_log))
 
     def _to_heads(self, x: Float[Tensor, "batch seq channel"]) -> Float[Tensor, "batch head seq dim"]:
         return einx.id("batch seq (head dim) -> batch head seq dim", x, head=self.num_heads)
